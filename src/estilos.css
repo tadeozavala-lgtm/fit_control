@@ -803,3 +803,24 @@ input:checked + .marca-ok::after{border-color:#fff;opacity:1}
 .equilibrio-lista{margin:8px 0 0;padding-left:16px}
 .equilibrio-lista li{margin-bottom:7px;font-size:13.5px;line-height:1.45;color:#CFDDE4}
 .equilibrio-lista li.n-alto{color:#F3DCB0}
+
+/* ---------- alternativas recomendadas ---------- */
+.recos{display:flex;flex-direction:column;gap:8px;margin-bottom:6px}
+.reco{
+  display:block;width:100%;text-align:left;padding:10px;
+  border:1px solid var(--esquina);border-radius:6px;background:var(--lona-2);
+}
+.reco.activa{border-color:var(--record)}
+.reco:active{background:var(--lona)}
+.reco-cabeza{display:flex;align-items:center;gap:10px}
+.reco-txt{flex:1;min-width:0}
+.reco-familia{
+  display:block;font-family:var(--mono);font-size:10px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--esquina);margin-bottom:2px;
+}
+.reco.activa .reco-familia{color:var(--record)}
+.reco-txt b{display:block;font-size:15px;color:var(--tiza);line-height:1.25}
+.reco-porque{
+  display:block;margin-top:8px;padding-left:64px;
+  font-size:12.5px;line-height:1.45;color:var(--humo);
+}

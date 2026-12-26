@@ -5,7 +5,7 @@
  * máquina ocupada. Nada de scroll infinito ni filtros.
  */
 
-import { alternativas, resolver } from "../logica/sustituciones.js";
+import { alternativas, recomendadas, resolver, FAMILIAS } from "../logica/sustituciones.js";
 import { fotosDe } from "../logica/imagenes.js";
 
 export function abrirAlternativas(app, ejercicio, alElegir) {
@@ -14,7 +14,14 @@ export function abrirAlternativas(app, ejercicio, alElegir) {
 
   const sesion = app.sesionActiva(app.diaActivo);
   const estado = resolver(ejercicio, sesion, app.catalogo);
-  const lista = alternativas(ejercicio, app.catalogo, { limite: 8 });
+  // Lo que uno se pregunta de pie frente a la máquina ocupada no es "¿qué más
+  // hay?", es "¿con qué lo saco, con mancuernas o en otro aparato?". Las
+  // recomendadas responden eso; la lista de abajo queda para mirar con calma.
+  const reco = recomendadas(ejercicio, app.catalogo);
+  const yaRecomendado = new Set(reco.map((r) => r.id));
+  const lista = alternativas(ejercicio, app.catalogo, { limite: 8 + reco.length }).filter(
+    (a) => !yaRecomendado.has(a.id)
+  );
 
   hoja.innerHTML = `
     <h2 id="modalTitulo">Cambiar ejercicio</h2>
@@ -23,7 +30,15 @@ export function abrirAlternativas(app, ejercicio, alElegir) {
       <span><b>${ejercicio.series}×${ejercicio.reps}</b></span>
       <span>desc <b>${ejercicio.descanso}s</b></span>
     </div>
-    <h3>Mismo músculo, otro equipo</h3>
+    ${
+      reco.length
+        ? `<h3>Recomendadas para ${nombreGrupo(ejercicio.grupo).toLowerCase()}</h3>
+           <div class="recos">${reco
+             .map((r) => tarjetaReco(r, estado.sustituido && estado.clave === r.id))
+             .join("")}</div>`
+        : ""
+    }
+    <h3>${reco.length ? "Otras opciones" : "Mismo músculo, otro equipo"}</h3>
     <div id="listaAlt">
       ${estado.sustituido ? filaOriginal(ejercicio) : ""}
       ${lista.map((a) => fila(a, estado.sustituido && estado.clave === a.id)).join("")}
@@ -46,6 +61,27 @@ export function abrirAlternativas(app, ejercicio, alElegir) {
 
   velo.classList.add("abierto");
   hoja.scrollTop = 0;
+}
+
+/**
+ * La mejor opción de una familia de equipo, con el porqué debajo.
+ *
+ * El porqué no es adorno: "recomendada" sin motivo es una palabra que hay que
+ * creerse, y aquí lo que decide es si a Tadeo le sirve ese movimiento hoy.
+ */
+function tarjetaReco(r, activa) {
+  return `
+    <button class="reco ${activa ? "activa" : ""}" data-alt="${r.id}">
+      <span class="reco-cabeza">
+        ${miniatura(r)}
+        <span class="reco-txt">
+          <span class="reco-familia">${FAMILIAS[r.familia].nombre}</span>
+          <b>${r.nombre}</b>
+        </span>
+        <span class="alt-ir">${activa ? "en uso" : "usar"}</span>
+      </span>
+      <span class="reco-porque">${r.porQue}</span>
+    </button>`;
 }
 
 function fila(a, activa) {

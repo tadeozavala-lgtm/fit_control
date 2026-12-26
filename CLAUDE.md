@@ -92,6 +92,14 @@ Ese contexto manda sobre cualquier otra consideración.
     ejercicios, no. Por eso solo lo directo es aviso de nivel alto, y el tope
     por sesión que el generador respeta se mide en series directas.
 
+24. **La recomendación de sustituto va por familia de equipo**, no por el
+    puntaje a secas: máquina (incluye polea), mancuernas (incluye kettlebell),
+    barra y peso corporal. La familia del propio ejercicio queda fuera, y una
+    familia calla si su mejor opción no llega a `PROPORCION_MINIMA` del mejor
+    puntaje que exista. El puntaje ordena DENTRO de un grupo; no compara entre
+    ejercicios distintos, de ahí que el listón sea relativo y no un número fijo.
+    Toda recomendación lleva su `porQue`: sin motivo, no se pone.
+
 ## Al cambiar la rutina
 
 Los ajustes que Tadeo hace desde la app viven en `datos.ajustesRutina` como una

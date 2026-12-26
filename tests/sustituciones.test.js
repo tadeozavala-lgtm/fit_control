@@ -3,7 +3,8 @@ import catalogoReal from "../src/datos/catalogo.json";
 import rutinaReal from "../src/datos/rutina.json";
 import { GRUPOS, indiceGrupos, volumenDeSemana } from "../src/logica/volumen.js";
 import {
-  normalizar, puntuar, alternativas, buscar, resolver, sustituir, gruposDelCatalogo
+  normalizar, puntuar, alternativas, buscar, resolver, sustituir, gruposDelCatalogo,
+  coincidenciaMuscular, recomendadas, porQueSirve, familiaDe, FAMILIAS, PROPORCION_MINIMA
 } from "../src/logica/sustituciones.js";
 
 /** El ejercicio por su id, mire el día que mire: la rutina se rearma. */
@@ -59,10 +60,13 @@ describe("puntuación de alternativas", () => {
     expect(compuesto).toBeGreaterThan(aislado);
   });
 
-  it("suma por músculos secundarios compartidos", () => {
+  it("suma por músculos secundarios compartidos y resta por los que deja fuera", () => {
+    // Un remo en polea carga bíceps como el de barra; un pullover no. No es
+    // solo que el pullover no sume: es que pierde parte del estímulo.
     const conBiceps = puntuar(ej(), { grupo: "espalda", secundarios: ["biceps"], equipo: "polea" });
     const sinBiceps = puntuar(ej(), { grupo: "espalda", secundarios: [], equipo: "polea" });
-    expect(conBiceps - sinBiceps).toBe(1);
+    expect(conBiceps - sinBiceps).toBe(2);
+    expect(conBiceps).toBeGreaterThan(sinBiceps);
   });
 });
 
@@ -268,5 +272,169 @@ describe("el peso corporal es el último recurso", () => {
     const banca = deRutina("pu1");
     const todas = alternativas(banca, catalogoReal, { limite: 8 });
     expect(todas.some((a) => a.equipo === "peso corporal")).toBe(true);
+  });
+});
+
+describe("coincidencia muscular", () => {
+  const original = { grupo: "espalda", secundarios: ["biceps", "hombro"] };
+
+  it("separa lo compartido, lo que falta y lo que sobra", () => {
+    const m = coincidenciaMuscular(original, { grupo: "espalda", secundarios: ["biceps", "core"] });
+    expect(m.compartidos).toEqual(["biceps"]);
+    expect(m.faltan).toEqual(["hombro"]);
+    expect(m.extra).toEqual(["core"]);
+  });
+
+  it("coincidir pesa más que sobrar o faltar", () => {
+    const igual = coincidenciaMuscular(original, { secundarios: ["biceps", "hombro"] });
+    const parcial = coincidenciaMuscular(original, { secundarios: ["biceps"] });
+    const otro = coincidenciaMuscular(original, { secundarios: ["cuadriceps"] });
+    expect(igual.puntos).toBeGreaterThan(parcial.puntos);
+    expect(parcial.puntos).toBeGreaterThan(otro.puntos);
+  });
+
+  it("dos ejercicios sin secundarios coinciden del todo", () => {
+    const m = coincidenciaMuscular({ secundarios: [] }, { secundarios: [] });
+    expect(m.puntos).toBe(0);
+    expect(m.compartidos).toEqual([]);
+  });
+});
+
+describe("familias de equipo", () => {
+  it("la polea cuenta como máquina y la kettlebell como mancuerna", () => {
+    // De pie en el gimnasio nadie distingue polea de máquina: lo que importa
+    // es si hay que cargar discos, agarrar un par de mancuernas o sentarse.
+    expect(familiaDe("polea")).toBe("maquina");
+    expect(familiaDe("máquina")).toBe("maquina");
+    expect(familiaDe("kettlebell")).toBe("mancuerna");
+    expect(familiaDe("mancuerna")).toBe("mancuerna");
+    expect(familiaDe("barra")).toBe("barra");
+    expect(familiaDe("peso corporal")).toBe("corporal");
+  });
+
+  it("un equipo que no existe no revienta", () => {
+    expect(familiaDe("cinta de correr")).toBeNull();
+    expect(familiaDe(undefined)).toBeNull();
+  });
+
+  it("ninguna familia comparte equipo con otra", () => {
+    const vistos = new Set();
+    Object.values(FAMILIAS).forEach((f) =>
+      f.equipos.forEach((e) => {
+        expect(vistos.has(e), e).toBe(false);
+        vistos.add(e);
+      })
+    );
+  });
+});
+
+describe("recomendada por tipo de equipo", () => {
+  const banca = deRutina("pu1");
+
+  it("responde la pregunta real: con qué lo saco si la banca está ocupada", () => {
+    const r = recomendadas(banca, catalogoReal);
+    const porFamilia = Object.fromEntries(r.map((x) => [x.familia, x.nombre]));
+    expect(porFamilia.maquina).toBeTruthy();
+    expect(porFamilia.mancuerna).toBeTruthy();
+  });
+
+  it("deja fuera la familia del propio ejercicio", () => {
+    // Si lo que está ocupado es la barra, otra variante con barra no resuelve.
+    expect(recomendadas(banca, catalogoReal).some((x) => x.familia === "barra")).toBe(false);
+    expect(recomendadas(banca, catalogoReal, { incluirPropia: true }).some((x) => x.familia === "barra")).toBe(true);
+  });
+
+  it("una sola por familia, y la mejor de esa familia", () => {
+    const r = recomendadas(banca, catalogoReal);
+    expect(new Set(r.map((x) => x.familia)).size).toBe(r.length);
+    const todas = alternativas(banca, catalogoReal, { limite: Infinity });
+    r.forEach((x) => {
+      const mejorDeSuFamilia = todas.find((c) => FAMILIAS[x.familia].equipos.includes(c.equipo));
+      expect(mejorDeSuFamilia.id, x.familia).toBe(x.id);
+    });
+  });
+
+  it("máquina y mancuernas van primero: son las que se preguntan", () => {
+    const familias = recomendadas(banca, catalogoReal).map((x) => x.familia);
+    expect(familias.slice(0, 2)).toEqual(["maquina", "mancuerna"]);
+  });
+
+  it("calla cuando en esa familia no hay nada que se le parezca", () => {
+    // Para una extensión de cuádriceps no HAY equivalente con mancuernas.
+    // Decirlo vale más que ofrecer una sentadilla y llamarla sustituto.
+    const flojo = {
+      grupo: "espalda", secundarios: ["biceps"], equipo: "polea",
+      mecanica: "compound", fuerza: "pull", patron: "traccion-horizontal",
+      nombre: "Remo en polea"
+    };
+    const todas = alternativas(flojo, catalogoReal, { limite: Infinity });
+    const techo = todas[0].puntos;
+    recomendadas(flojo, catalogoReal).forEach((x) =>
+      expect(x.puntos, x.nombre).toBeGreaterThanOrEqual(techo * PROPORCION_MINIMA)
+    );
+  });
+
+  it("nunca se recomienda a sí mismo", () => {
+    deRutina("pu1") &&
+      rutinaReal.dias
+        .flatMap((d) => d.ejercicios || [])
+        .forEach((e) => {
+          recomendadas(e, catalogoReal).forEach((x) =>
+            expect(normalizar(x.nombre), e.nombre).not.toBe(normalizar(e.nombre))
+          );
+        });
+  });
+
+  it("todo ejercicio de la rutina tiene al menos una", () => {
+    const sin = rutinaReal.dias
+      .flatMap((d) => d.ejercicios || [])
+      .filter((e) => !recomendadas(e, catalogoReal).length)
+      .map((e) => e.nombre);
+    expect(sin).toEqual([]);
+  });
+
+  it("sin catálogo devuelve lista vacía en vez de romperse", () => {
+    expect(recomendadas(banca, { ejercicios: [] })).toEqual([]);
+  });
+});
+
+describe("el porqué de la recomendación", () => {
+  const original = {
+    grupo: "pecho", secundarios: ["triceps"], equipo: "barra",
+    mecanica: "compound", patron: "empuje-horizontal"
+  };
+
+  it("dice si el patrón se conserva", () => {
+    expect(porQueSirve(original, { ...original, equipo: "mancuerna" })).toMatch(/mismo patrón/i);
+    expect(porQueSirve(original, { ...original, patron: "empuje-vertical" })).toMatch(/otro patrón/i);
+  });
+
+  it("avisa cuando cambia de compuesto a aislamiento", () => {
+    const texto = porQueSirve(original, { ...original, mecanica: "isolation" });
+    expect(texto).toMatch(/aislamiento/);
+  });
+
+  it("nombra los músculos que comparte, los que pierde y los que suma", () => {
+    const texto = porQueSirve(original, {
+      ...original, secundarios: ["triceps", "hombro"]
+    });
+    expect(texto).toMatch(/tríceps/i);
+    expect(texto).toMatch(/hombro/i);
+    const pierde = porQueSirve(original, { ...original, secundarios: [] });
+    expect(pierde).toMatch(/deja fuera/i);
+  });
+
+  it("es una frase, no una lista de trozos sueltos", () => {
+    const todos = rutinaReal.dias
+      .flatMap((d) => d.ejercicios || [])
+      .flatMap((e) => recomendadas(e, catalogoReal))
+      .map((r) => r.porQue);
+    expect(todos.length).toBeGreaterThan(20);
+    todos.forEach((t) => {
+      expect(t[0], t).toBe(t[0].toUpperCase());
+      expect(t.endsWith("."), t).toBe(true);
+      expect(t.startsWith("Y "), t).toBe(false);
+      expect(t, t).not.toMatch(/, ,|\s{2}/);
+    });
   });
 });
