@@ -24,7 +24,7 @@ con el teléfono en silencio y sin señal dentro del gimnasio.
 - Generador de planes de 5K, 10K y media maratón sobre tus días disponibles.
 - Nutrición: calorías y macros según lo que entrenaste, ajustados con tu peso real.
 - Generador de rutinas de musculación desde un cuestionario de cinco preguntas.
-- Sustituciones cuando la máquina está ocupada, con foto de cada alternativa e historial propio por ejercicio.
+- Sustituciones cuando la máquina está ocupada: recomendada en máquina y con mancuernas, con foto e historial propio por ejercicio.
 - Progreso por ejercicio con minigráfica, respaldo JSON y exportación CSV.
 
 ## Correr el proyecto
@@ -32,7 +32,7 @@ con el teléfono en silencio y sin señal dentro del gimnasio.
 ```bash
 npm install
 npm run dev        # servidor local
-npm test           # 509 tests
+npm test           # 527 tests
 npm run validar    # valida rutina.json
 npm run catalogo   # regenera el catálogo de sustituciones
 npm run imagenes   # rebaja las fotos de técnica a public/ejercicios
@@ -113,7 +113,7 @@ src/
   ui/                    render; nada de lógica de negocio aquí
 public/ejercicios/       199 fotos webp (3.2 MB), fuera del precaché
 scripts/validar-rutina.js
-tests/                   509 tests
+tests/                   527 tests
 ```
 
 ## Decisiones que vale la pena conocer
@@ -310,6 +310,24 @@ mismo grupo muscular, priorizando **otro equipo** y **el mismo patrón de
 movimiento**. La prescripción no cambia (mismas series, reps, tempo y descanso),
 las series cuentan igual para el volumen semanal, y el historial del sustituto
 se guarda aparte para no contaminar los récords del original.
+
+Arriba de la lista van las **recomendadas por tipo de equipo**: la mejor opción
+en máquina, la mejor con mancuernas y, si aplica, con barra o a peso corporal.
+Responden la pregunta que uno se hace de pie frente a la máquina ocupada —"¿con
+qué lo saco?"— que la lista por puntaje no contesta: las ocho primeras pueden
+ser todas de polea y no decir nada de la mancuerna. La familia del propio
+ejercicio queda fuera, porque si lo que está ocupado es la barra, otra variante
+con barra no resuelve nada.
+
+Cada una lleva su porqué en una línea: si conserva el patrón de movimiento, si
+pasa de compuesto a aislamiento, y qué músculos comparte, pierde o añade
+respecto al original. Sin eso, "recomendada" es una palabra que hay que
+creerse; con eso se puede estar en desacuerdo, que es lo que la hace útil.
+
+Una familia se queda callada cuando lo mejor que tiene no llega al 40% del
+puntaje de la mejor alternativa que existe. Para una extensión de cuádriceps no
+hay equivalente con mancuernas, y decirlo vale más que ofrecer una sentadilla y
+llamarla sustituto.
 
 Cada alternativa se lista con una miniatura: media docena de nombres traducidos
 no dicen gran cosa frente a una máquina ocupada, y la foto se reconoce de un

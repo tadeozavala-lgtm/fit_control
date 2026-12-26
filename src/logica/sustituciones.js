@@ -9,6 +9,28 @@
  * sustituto, para que su historial no se mezcle con el del original.
  */
 
+import { GRUPOS } from "./volumen.js";
+
+/**
+ * Familias de equipo, agrupadas como se piensan de pie en el gimnasio.
+ *
+ * A nadie le importa si es polea o máquina: lo que importa es si hay que
+ * cargar discos, agarrar un par de mancuernas o sentarse en un aparato. La
+ * kettlebell va con las mancuernas porque se usa igual, de una en una.
+ */
+export const FAMILIAS = {
+  maquina: { id: "maquina", nombre: "En máquina", corto: "máquina", equipos: ["máquina", "polea"] },
+  mancuerna: { id: "mancuerna", nombre: "Con mancuernas", corto: "mancuernas", equipos: ["mancuerna", "kettlebell"] },
+  barra: { id: "barra", nombre: "Con barra", corto: "barra", equipos: ["barra"] },
+  corporal: { id: "corporal", nombre: "Peso corporal", corto: "peso corporal", equipos: ["peso corporal"] }
+};
+
+/** La familia a la que pertenece un equipo. */
+export function familiaDe(equipo) {
+  const f = Object.values(FAMILIAS).find((x) => x.equipos.includes(equipo));
+  return f ? f.id : null;
+}
+
 /** Normaliza para comparar nombres sin acentos ni mayúsculas. */
 export function normalizar(texto) {
   return String(texto)
@@ -45,12 +67,38 @@ export function puntuar(ejercicio, candidato) {
   // unas lagartijas no sustituyen una banca de 60 kg.
   if (ejercicio.equipo !== "peso corporal" && candidato.equipo === "peso corporal") puntos -= 1;
 
-  const secundarios = new Set(ejercicio.secundarios || []);
-  (candidato.secundarios || []).forEach((g) => {
-    if (secundarios.has(g)) puntos += 1;
-  });
+  puntos += coincidenciaMuscular(ejercicio, candidato).puntos;
 
   return puntos;
+}
+
+/**
+ * Qué tanto el candidato entrena los mismos músculos que el original.
+ *
+ * El grupo principal ya es requisito, así que lo que se mide aquí son los de
+ * apoyo, y se mide en los tres sentidos: los que comparten suman, los que el
+ * original trabaja y el candidato no restan (se pierde parte del estímulo), y
+ * los que el candidato añade también restan un poco, porque reparten el
+ * esfuerzo hacia otro lado y cambian el conteo de volumen de la semana.
+ *
+ * Un remo con barra y un remo en polea trabajan espalda y bíceps: coinciden.
+ * Un pullover trabaja la espalda sola: sustituye peor aunque sea el mismo
+ * grupo, porque el bíceps se queda sin su parte.
+ */
+export function coincidenciaMuscular(ejercicio, candidato) {
+  const propios = new Set(ejercicio.secundarios || []);
+  const suyos = new Set(candidato.secundarios || []);
+
+  const compartidos = [...propios].filter((g) => suyos.has(g));
+  const faltan = [...propios].filter((g) => !suyos.has(g));
+  const extra = [...suyos].filter((g) => !propios.has(g));
+
+  return {
+    compartidos,
+    faltan,
+    extra,
+    puntos: compartidos.length * 1.5 - faltan.length * 0.5 - extra.length * 0.5
+  };
 }
 
 /**
@@ -73,6 +121,100 @@ export function alternativas(ejercicio, catalogo, opciones = {}) {
     .filter((c) => c.puntos >= 0)
     .sort((a, b) => b.puntos - a.puntos || a.nombre.localeCompare(b.nombre))
     .slice(0, limite);
+}
+
+/**
+ * La mejor alternativa de cada familia de equipo, con el porqué.
+ *
+ * Es la respuesta a la pregunta que uno se hace de verdad frente a una máquina
+ * ocupada: "¿y esto con qué lo saco, con mancuernas o en otro aparato?". La
+ * lista completa ya está ordenada por puntaje, pero las ocho opciones de arriba
+ * pueden ser todas de polea y no decir nada de la mancuerna.
+ *
+ * Por defecto deja fuera la familia del propio ejercicio: si la banca de barra
+ * está ocupada, otra variante con barra no resuelve el problema. Pasando
+ * `incluirPropia` vuelve a entrar, para cuando se cambia por gusto y no por
+ * necesidad.
+ */
+export function recomendadas(ejercicio, catalogo, opciones = {}) {
+  const { incluirPropia = false, familias = ["maquina", "mancuerna", "barra", "corporal"] } = opciones;
+  const propia = familiaDe(ejercicio.equipo);
+  const todas = alternativas(ejercicio, catalogo, { limite: Infinity });
+  if (!todas.length) return [];
+
+  // El listón es relativo a la mejor opción que existe, no un número fijo: el
+  // puntaje sirve para ordenar dentro de un grupo, no para comparar entre
+  // ejercicios distintos. Si lo mejor que hay con mancuernas vale la quinta
+  // parte que lo mejor que hay en total, no es una recomendación: para una
+  // extensión de cuádriceps no HAY equivalente con mancuernas, y decirlo es
+  // más útil que ofrecer una sentadilla y llamarla sustituto.
+  const techo = todas[0].puntos;
+  const minimo = techo * PROPORCION_MINIMA;
+
+  return familias
+    .filter((f) => FAMILIAS[f] && (incluirPropia || f !== propia))
+    .map((f) => {
+      const mejor = todas.find((c) => FAMILIAS[f].equipos.includes(c.equipo));
+      if (!mejor || mejor.puntos < minimo) return null;
+      return { ...mejor, familia: f, porQue: porQueSirve(ejercicio, mejor) };
+    })
+    .filter(Boolean);
+}
+
+/** Qué fracción del mejor puntaje tiene que alcanzar una recomendación. */
+export const PROPORCION_MINIMA = 0.4;
+
+/**
+ * Una línea que explica por qué esa alternativa sustituye bien.
+ *
+ * Sin esto, "recomendada" es una palabra que hay que creerse. Con esto se
+ * puede estar en desacuerdo, que es lo que hace útil una recomendación.
+ */
+export function porQueSirve(ejercicio, candidato) {
+  const partes = [];
+
+  if (candidato.patron && ejercicio.patron) {
+    partes.push(
+      candidato.patron === ejercicio.patron
+        ? "mismo patrón de movimiento"
+        : "otro patrón de movimiento"
+    );
+  }
+
+  if (candidato.mecanica && ejercicio.mecanica && candidato.mecanica !== ejercicio.mecanica) {
+    partes.push(
+      candidato.mecanica === "compound"
+        ? "pasa de aislamiento a compuesto"
+        : "pasa de compuesto a aislamiento"
+    );
+  }
+
+  const m = coincidenciaMuscular(ejercicio, candidato);
+  if (m.compartidos.length) {
+    partes.push(`también carga ${listar(m.compartidos)}`);
+  }
+  if (m.faltan.length) {
+    partes.push(`deja fuera ${listar(m.faltan)}`);
+  }
+  if (m.extra.length) {
+    partes.push(`suma ${listar(m.extra)}`);
+  }
+  if (!partes.length) {
+    partes.push(`mismo trabajo de ${nombre(ejercicio.grupo)}`);
+  }
+
+  const frase = partes.join(", ");
+  return frase.charAt(0).toUpperCase() + frase.slice(1) + ".";
+}
+
+function nombre(grupo) {
+  return (GRUPOS[grupo] || grupo).toLowerCase();
+}
+
+function listar(grupos) {
+  const n = grupos.map(nombre);
+  if (n.length === 1) return n[0];
+  return n.slice(0, -1).join(", ") + " y " + n[n.length - 1];
 }
 
 /** Busca una entrada del catálogo por id. */
