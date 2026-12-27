@@ -32,7 +32,7 @@ con el teléfono en silencio y sin señal dentro del gimnasio.
 ```bash
 npm install
 npm run dev        # servidor local
-npm test           # 527 tests
+npm test           # 546 tests
 npm run validar    # valida rutina.json
 npm run catalogo   # regenera el catálogo de sustituciones
 npm run imagenes   # rebaja las fotos de técnica a public/ejercicios
@@ -113,7 +113,7 @@ src/
   ui/                    render; nada de lógica de negocio aquí
 public/ejercicios/       199 fotos webp (3.2 MB), fuera del precaché
 scripts/validar-rutina.js
-tests/                   527 tests
+tests/                   546 tests
 ```
 
 ## Decisiones que vale la pena conocer
@@ -360,6 +360,32 @@ ejercicio (`CacheFirst` sobre `/ejercicios/`) y de ahí en adelante están offli
 Conviene abrir la ficha de los ejercicios nuevos **antes** de bajar al sótano del
 gimnasio; si no hay red y no están guardadas, el modal lo dice en vez de dejar un
 hueco en blanco. Hay tests que vigilan que las fotos no se cuelen al precaché.
+
+## Sesiones del plan de carrera
+
+Cinco tipos, y el orden en que entran importa más que la lista:
+
+| | Ritmo | Cuándo |
+|---|---|---|
+| Rodaje fácil | Fácil / Z2 | Siempre. En base y descarga lleva **6 zancadas de 20 s** al final |
+| Tirada larga | Fácil | Siempre, el último día libre de la semana |
+| Repeticiones | Repetición | Construcción. Tramos cortos con recuperación completa |
+| Series | Intervalo | Específico, en 5K y 10K |
+| Tempo / Ritmo objetivo | Umbral / Maratón | Construcción y específico |
+
+**Las repeticiones van antes que las series.** Son cortas y entrenan la zancada
+y la economía sin cansar el sistema aeróbico; las series, a ritmo de intervalo,
+son el trabajo duro. Meter series desde el principio es lo que rompe rodillas a
+110 kg. Las zancadas cubren las semanas de puro volumen: velocidad sin gastar
+un día duro.
+
+La media maratón no lleva series a propósito —se corre al umbral, no al máximo,
+y el tiempo de calidad rinde más en tempo y ritmo objetivo—, pero sí
+repeticiones y zancadas.
+
+Cada sesión de calidad dice cuántos tramos y de cuánto: "9.4 km · 5×1000 m a
+4:20/km · 2 min de trote". El tramo se elige para que salgan al menos cuatro, y
+las repeticiones topan en ocho, porque pasadas esas lo que se acumula es daño.
 
 ## Equilibrio de la rutina
 

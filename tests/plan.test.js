@@ -4,7 +4,8 @@ import {
   faseDeSemana, serieKm, respetaRegla10, descargasBajan,
   calidadDeFase, ordenarDias, repartirSemana, repartirKm,
   generar, semanasEntre, semanaActual, semanaDe, diaDeFecha,
-  sesionDeHoy, resumenPlan, describir, cumplimiento, conflictos
+  sesionDeHoy, resumenPlan, describir, cumplimiento, conflictos,
+  SESIONES, estructura, ZANCADAS
 } from "../src/logica/plan.js";
 
 const MARCA = { km: 5, segundos: 1800 };
@@ -127,6 +128,33 @@ describe("tipos de sesión por fase", () => {
   it("el 5K mete series y la media no: son adaptaciones distintas", () => {
     expect(calidadDeFase("especifico", "5k")).toContain("series");
     expect(calidadDeFase("especifico", "21k")).not.toContain("series");
+  });
+
+  it("el 10K también lleva series: antes se quedaba sin ninguna", () => {
+    expect(calidadDeFase("especifico", "10k")).toContain("series");
+  });
+
+  it("las repeticiones van antes que las series, no después", () => {
+    // Son cortas y entrenan la zancada sin cansar; las series son el trabajo
+    // aeróbico duro. Meter series desde el principio es lo que rompe rodillas.
+    ["5k", "10k", "21k"].forEach((o) => {
+      expect(calidadDeFase("construccion", o), o).toContain("repeticiones");
+      expect(calidadDeFase("construccion", o), o).not.toContain("series");
+    });
+  });
+
+  it("una descarga no estrena la calidad del plan", () => {
+    // Si venimos de base, la descarga con tempo subía la intensidad justo en
+    // la semana que existe para bajarla.
+    expect(calidadDeFase("descarga", "10k", "base")).toEqual([]);
+    expect(calidadDeFase("descarga", "10k", "construccion")).toEqual(["tempo"]);
+  });
+
+  it("la lista rota por vuelta de fase para que no gane siempre el primero", () => {
+    const v0 = calidadDeFase("construccion", "21k", "base", 0);
+    const v1 = calidadDeFase("construccion", "21k", "base", 1);
+    expect(v0[0]).not.toBe(v1[0]);
+    expect([...v0].sort()).toEqual([...v1].sort());
   });
 
   it("el afinamiento solo toca ritmo objetivo", () => {
@@ -349,5 +377,133 @@ describe("conflictos con los días de fuerza", () => {
   it("aguanta que no haya plan o no haya días de fuerza", () => {
     expect(conflictos(null, ["lun"])).toEqual([]);
     expect(conflictos(plan, null)).toEqual([]);
+  });
+});
+
+describe("series, repeticiones y zancadas", () => {
+  const MARCA2 = { km: 5, segundos: 1680 };
+  const planDe = (objetivo, dias = ["mar", "jue", "sab"]) =>
+    generar({ objetivo, dias, marca: MARCA2 }).plan;
+
+  const sesionesDe = (plan) => plan.lista.flatMap((s) => s.sesiones);
+
+  it("las tres distancias acaban teniendo trabajo rápido", () => {
+    // Antes 10K y 21K entrenaban 10 y 12 semanas sin una sola sesión rápida.
+    ["5k", "10k", "21k"].forEach((o) => {
+      const rapidas = sesionesDe(planDe(o)).filter(
+        (x) => x.sesion === "series" || x.sesion === "repeticiones"
+      );
+      expect(rapidas.length, o).toBeGreaterThan(0);
+    });
+  });
+
+  it("y la media se queda en repeticiones, que es lo que le toca", () => {
+    // Se corre al umbral, no al máximo: el tiempo de calidad rinde más en
+    // tempo y ritmo objetivo.
+    const s = sesionesDe(planDe("21k"));
+    expect(s.some((x) => x.sesion === "repeticiones")).toBe(true);
+    expect(s.some((x) => x.sesion === "series")).toBe(false);
+  });
+
+  it("las repeticiones usan el ritmo de repetición, que ya se calculaba y nadie usaba", () => {
+    const r = sesionesDe(planDe("5k")).find((x) => x.sesion === "repeticiones");
+    expect(SESIONES.repeticiones.ritmo).toBe("repeticion");
+    expect(r.segPorKm).toBeGreaterThan(0);
+    const series = sesionesDe(planDe("5k")).find((x) => x.sesion === "series");
+    expect(r.segPorKm).toBeLessThan(series.segPorKm);
+  });
+
+  it("la fase base lleva zancadas: velocidad sin un día duro", () => {
+    const base = planDe("21k").lista.filter((s) => s.fase === "base");
+    base.forEach((s) =>
+      expect(s.sesiones.some((x) => x.zancadas), `semana ${s.n}`).toBe(true)
+    );
+  });
+
+  it("las zancadas van en un rodaje fácil, nunca en la larga ni en la calidad", () => {
+    ["5k", "10k", "21k"].forEach((o) =>
+      sesionesDe(planDe(o))
+        .filter((x) => x.zancadas)
+        .forEach((x) => expect(x.sesion, o).toBe("facil"))
+    );
+  });
+
+  it("una semana con trabajo rápido propio no suma zancadas encima", () => {
+    ["5k", "10k", "21k"].forEach((o) =>
+      planDe(o).lista.forEach((s) => {
+        const rapida = s.sesiones.some(
+          (x) => x.sesion === "series" || x.sesion === "repeticiones"
+        );
+        if (rapida) expect(s.sesiones.some((x) => x.zancadas), `${o} S${s.n}`).toBe(false);
+      })
+    );
+  });
+
+  it("siempre queda un rodaje fácil además de la larga", () => {
+    // Con tres días libres, llenar los dos que no son la larga con calidad
+    // deja tres sesiones exigentes seguidas. A 110 kg eso es la tendinitis.
+    ["5k", "10k", "21k"].forEach((o) =>
+      [["mar", "jue", "sab"], ["lun", "mar", "jue", "sab"]].forEach((dias) =>
+        planDe(o, dias).lista.forEach((s) =>
+          expect(
+            s.sesiones.filter((x) => x.sesion === "facil").length,
+            `${o} ${dias.length}d S${s.n}`
+          ).toBeGreaterThanOrEqual(1)
+        )
+      )
+    );
+  });
+});
+
+describe("estructura de la sesión de calidad", () => {
+  it('"6 km a 4:20" no es una sesión de series: dice cuántas y de cuánto', () => {
+    const e = estructura({ sesion: "series", km: 8 });
+    expect(e.veces).toBeGreaterThanOrEqual(4);
+    expect(e.metros).toBeGreaterThan(0);
+    expect(e.texto).toMatch(/^\d+×\d+ m$/);
+  });
+
+  it("nunca bajan de cuatro tramos: tres de mil es un rodaje interrumpido", () => {
+    [3, 5, 8, 12].forEach((km) =>
+      expect(estructura({ sesion: "series", km }).veces, `${km} km`).toBeGreaterThanOrEqual(4)
+    );
+  });
+
+  it("si no caben cuatro de mil, acorta el tramo en vez de recortar la sesión", () => {
+    expect(estructura({ sesion: "series", km: 4 }).metros).toBeLessThan(1000);
+    expect(estructura({ sesion: "series", km: 12 }).metros).toBe(1000);
+  });
+
+  it("y topa las repeticiones: pasadas ocho lo que se acumula es daño", () => {
+    expect(estructura({ sesion: "repeticiones", km: 30 }).veces).toBe(8);
+  });
+
+  it("el bloque rápido nunca se come la sesión entera", () => {
+    // Tiene que quedar sitio para calentamiento y vuelta a la calma.
+    ["series", "repeticiones"].forEach((tipo) =>
+      [4, 6, 8, 10, 14].forEach((km) => {
+        const e = estructura({ sesion: tipo, km });
+        expect((e.veces * e.metros) / 1000, `${tipo} ${km} km`).toBeLessThan(km * 0.8);
+      })
+    );
+  });
+
+  it("solo la tienen las sesiones que la necesitan", () => {
+    expect(estructura({ sesion: "facil", km: 8 })).toBeNull();
+    expect(estructura({ sesion: "largo", km: 18 })).toBeNull();
+    expect(estructura({ sesion: "tempo", km: 8 })).toBeNull();
+    expect(estructura(null)).toBeNull();
+  });
+
+  it("describir pega el ritmo al tramo, no a la sesión entera", () => {
+    // Los 6 km incluyen calentamiento y vuelta a la calma, que no se corren
+    // a ritmo de serie.
+    const texto = describir({ sesion: "series", km: 8, km2: 0, segPorKm: 300 });
+    expect(texto).toMatch(/8 km · \d+×\d+ m a 5:00\/km · 2 min de trote/);
+  });
+
+  it("y anuncia las zancadas en el rodaje que las lleva", () => {
+    const texto = describir({ sesion: "facil", km: 6, segPorKm: 420, zancadas: true });
+    expect(texto).toMatch(/6 zancadas de 20 s/);
   });
 });

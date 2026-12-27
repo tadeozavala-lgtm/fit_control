@@ -9,7 +9,7 @@
 import {
   OBJETIVOS, DIAS_SEMANA, NOMBRE_DIA, DIAS_MINIMOS, FASES,
   generar, semanaActual, semanaDe, sesionDeHoy, diaDeFecha,
-  resumenPlan, describir, cumplimiento, conflictos, semanasEntre
+  resumenPlan, describir, cumplimiento, conflictos, semanasEntre, estructura, ZANCADAS
 } from "../logica/plan.js";
 import { formatoRitmo, formatoTiempo, carrerasDeSemana, resumenCarreras } from "../logica/carrera.js";
 import { semanaISO } from "../logica/volumen.js";
@@ -289,6 +289,8 @@ function bloqueSemanas(app, plan) {
                   (x) => `<span>${x.dia} <b class="${
                     x.sesion === "largo" ? "lg" : x.sesion === "facil" ? "" : "q"
                   }">${x.nombre.split(" ")[0]}</b> ${x.km}k${
+                    estructura(x) ? ` ${estructura(x).texto}` : ""
+                  }${x.zancadas ? ` <i class="zanc">+${ZANCADAS.veces} zancadas</i>` : ""}${
                     x.segPorKm ? ` @${formatoRitmo(x.segPorKm)}` : ""
                   }</span>`
                 )
