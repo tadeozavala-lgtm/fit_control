@@ -5,7 +5,7 @@ import {
   calidadDeFase, ordenarDias, repartirSemana, repartirKm,
   generar, semanasEntre, semanaActual, semanaDe, diaDeFecha,
   sesionDeHoy, resumenPlan, describir, cumplimiento, conflictos,
-  SESIONES, estructura, ZANCADAS
+  SESIONES, estructura, ZANCADAS, BLOQUES, FRACCION_MAXIMA, degradarSinSitio
 } from "../src/logica/plan.js";
 
 const MARCA = { km: 5, segundos: 1800 };
@@ -479,13 +479,31 @@ describe("estructura de la sesión de calidad", () => {
   });
 
   it("el bloque rápido nunca se come la sesión entera", () => {
-    // Tiene que quedar sitio para calentamiento y vuelta a la calma.
-    ["series", "repeticiones"].forEach((tipo) =>
-      [4, 6, 8, 10, 14].forEach((km) => {
-        const e = estructura({ sesion: tipo, km });
-        expect((e.veces * e.metros) / 1000, `${tipo} ${km} km`).toBeLessThan(km * 0.8);
-      })
-    );
+    // Tiene que quedar sitio para calentamiento y vuelta a la calma. El barrido
+    // arranca en 2 km a propósito: empezarlo en 4 fue lo que dejó pasar que una
+    // sesión de 2.6 km saliera con 4×600, el 92% corriendo rápido.
+    ["series", "repeticiones"].forEach((tipo) => {
+      for (let km = 2; km <= 20; km += 0.1) {
+        const e = estructura({ sesion: tipo, km: Math.round(km * 10) / 10 });
+        if (!e) continue;
+        expect((e.veces * e.metros) / 1000, `${tipo} ${km.toFixed(1)} km`).toBeLessThanOrEqual(
+          km * FRACCION_MAXIMA + 1e-9
+        );
+      }
+    });
+  });
+
+  it("cuando el mínimo no cabe bajo el tope, acorta el tramo en vez de forzarlo", () => {
+    // El caso que se escapó: 2.6 km de sesión. Antes forzaba 4×600 porque el
+    // mínimo mandaba; ahora baja a 400 y el bloque cabe.
+    const e = estructura({ sesion: "series", km: 2.6 });
+    expect(e.metros).toBe(400);
+    expect((e.veces * e.metros) / 1000).toBeLessThanOrEqual(2.6 * FRACCION_MAXIMA);
+  });
+
+  it("y si ni el tramo más corto cabe, no inventa una sesión de calidad", () => {
+    expect(estructura({ sesion: "series", km: 1.5 })).toBeNull();
+    expect(estructura({ sesion: "repeticiones", km: 1 })).toBeNull();
   });
 
   it("solo la tienen las sesiones que la necesitan", () => {
@@ -505,5 +523,82 @@ describe("estructura de la sesión de calidad", () => {
   it("y anuncia las zancadas en el rodaje que las lleva", () => {
     const texto = describir({ sesion: "facil", km: 6, segPorKm: 420, zancadas: true });
     expect(texto).toMatch(/6 zancadas de 20 s/);
+  });
+});
+
+describe("volúmenes de principiante", () => {
+  const DIAS_TODOS = ["lun", "mar", "mie", "jue", "vie", "sab", "dom"];
+
+  it("una sesión de calidad que no da para un bloque pasa a rodaje con zancadas", () => {
+    // Llamarla "Series" y ponerle ritmo de intervalo sería mentir sobre lo que
+    // se va a correr. Las zancadas sí caben en esa distancia.
+    const [s] = degradarSinSitio([{ dia: "lun", sesion: "series", km: 1.5 }]);
+    expect(s.sesion).toBe("facil");
+    expect(s.zancadas).toBe(true);
+  });
+
+  it("y no toca las que sí caben", () => {
+    const [s] = degradarSinSitio([{ dia: "lun", sesion: "series", km: 8 }]);
+    expect(s.sesion).toBe("series");
+    expect(s.zancadas).toBeUndefined();
+  });
+
+  it("el caso del reporte: 5K, 4 días y 8 km semanales", () => {
+    const r = generar({
+      objetivo: "5k", dias: ["lun", "mie", "vie", "dom"], kmActuales: 8, marca: MARCA
+    });
+    expect(r.ok).toBe(true);
+    r.plan.lista.forEach((s) =>
+      s.sesiones.forEach((x) => {
+        const e = estructura(x);
+        if (!e) return;
+        const bloque = (e.veces * e.metros) / 1000;
+        expect(bloque / x.km, `S${s.n} ${x.sesion} ${x.km} km ${e.texto}`).toBeLessThanOrEqual(
+          FRACCION_MAXIMA + 1e-9
+        );
+      })
+    );
+  });
+
+  it("ninguna combinación deja un bloque por encima del tope", () => {
+    // El barrido que faltaba: tres distancias, de 3 a 7 días y desde volúmenes
+    // de principiante hasta los de alguien que ya corre.
+    ["5k", "10k", "21k"].forEach((objetivo) => {
+      for (let n = DIAS_MINIMOS; n <= 7; n++) {
+        [0, 5, 8, 12, 20, 30, 45, 70].forEach((kmActuales) => {
+          const r = generar({ objetivo, dias: DIAS_TODOS.slice(0, n), kmActuales, marca: MARCA });
+          expect(r.ok, `${objetivo} ${n}d ${kmActuales}km`).toBe(true);
+          r.plan.lista.forEach((s) =>
+            s.sesiones.forEach((x) => {
+              const e = estructura(x);
+              if (!e) return;
+              const f = (e.veces * e.metros) / 1000 / x.km;
+              expect(f, `${objetivo} ${n}d ${kmActuales}km S${s.n} ${x.km}km`).toBeLessThanOrEqual(
+                FRACCION_MAXIMA + 1e-9
+              );
+            })
+          );
+        });
+      }
+    });
+  });
+
+  it("y ninguna deja una sesión de calidad sin su estructura", () => {
+    // Si queda una, es que degradarSinSitio no la vio: tendría ritmo de
+    // intervalo y ninguna instrucción de qué correr.
+    ["5k", "10k", "21k"].forEach((objetivo) => {
+      for (let n = DIAS_MINIMOS; n <= 7; n++) {
+        [0, 8, 20, 45].forEach((kmActuales) => {
+          const r = generar({ objetivo, dias: DIAS_TODOS.slice(0, n), kmActuales, marca: MARCA });
+          r.plan.lista.forEach((s) =>
+            s.sesiones.forEach((x) => {
+              if (BLOQUES[x.sesion]) {
+                expect(estructura(x), `${objetivo} ${n}d ${kmActuales}km S${s.n}`).not.toBeNull();
+              }
+            })
+          );
+        });
+      }
+    });
   });
 });

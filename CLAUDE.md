@@ -108,7 +108,13 @@ Ese contexto manda sobre cualquier otra consideración.
 26. **Una descarga no estrena calidad.** Si la semana anterior era base,
     `calidadDeFase()` devuelve lista vacía: subir la intensidad en la semana
     que existe para bajarla no descarga nada.
-27. **Siempre queda un rodaje fácil además de la tirada larga.** `repartirSemana()`
+27. **El bloque rápido nunca pasa de `FRACCION_MAXIMA` de la sesión.** El resto
+    es calentamiento y vuelta a la calma. Cuando el mínimo de tramos y ese tope
+    chocan, manda el tope y se acorta el tramo; si ni el más corto cabe,
+    `degradarSinSitio()` convierte la sesión en rodaje con zancadas en vez de
+    anunciar unas series que no caben. Los tests barren de 3 a 7 días y de 0 a
+    70 km semanales: un barrido que empiece en volúmenes cómodos no ve esto.
+28. **Siempre queda un rodaje fácil además de la tirada larga.** `repartirSemana()`
     topa la calidad en `dias - 2`. La lista de calidad propone; los días
     disponibles mandan. Y como la lista se corta, ROTA por vuelta de fase: sin
     eso el primero se lleva todas las semanas y el segundo no sale nunca.

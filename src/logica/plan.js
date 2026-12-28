@@ -282,7 +282,23 @@ export function repartirSemana(diasLibres, calidad, kmSemana, largoMax, zancadas
     if (facil) facil.zancadas = true;
   }
 
-  return repartirKm(sesiones, kmSemana, largoMax);
+  return degradarSinSitio(repartirKm(sesiones, kmSemana, largoMax));
+}
+
+/**
+ * Una sesión de calidad que no da ni para el bloque más corto deja de serlo.
+ *
+ * Pasa con volúmenes de principiante: en un plan de 8 km semanales, la sesión
+ * de calidad son 2.6 km y ahí no caben unas series con su calentamiento.
+ * Llamarla "Series" y ponerle ritmo de intervalo sería mentir sobre lo que se
+ * va a correr. Se convierte en rodaje fácil CON zancadas, que es el trabajo
+ * rápido que sí cabe en esa distancia.
+ */
+export function degradarSinSitio(sesiones) {
+  return sesiones.map((s) => {
+    if (!BLOQUES[s.sesion] || estructura(s)) return s;
+    return { ...s, sesion: "facil", zancadas: true };
+  });
 }
 
 /**
@@ -481,7 +497,7 @@ export function describir(sesion) {
 export const BLOQUES = {
   series: {
     fraccion: 0.55,
-    distancias: [1000, 800, 600],
+    distancias: [1000, 800, 600, 400],
     minimo: 4,
     maximo: 6,
     recuperacion: "2 min de trote"
@@ -497,18 +513,39 @@ export const BLOQUES = {
   }
 };
 
+/**
+ * Tope del bloque rápido sobre el total de la sesión.
+ *
+ * El resto es calentamiento y vuelta a la calma. No es decoración: salir a
+ * hacer series en frío es la forma más rápida de romperse algo.
+ */
+export const FRACCION_MAXIMA = 0.8;
+
 export function estructura(sesion) {
   const b = BLOQUES[sesion?.sesion];
   if (!b || !sesion.km) return null;
 
   const metrosBloque = sesion.km * b.fraccion * 1000;
-  let elegida = b.distancias[b.distancias.length - 1];
+  const techo = sesion.km * FRACCION_MAXIMA * 1000;
+
+  // Se elige el tramo más largo que cumpla las DOS cosas: que salgan al menos
+  // los mínimos y que el bloque quepa bajo el techo. Antes el techo no entraba
+  // en la decisión y el mínimo se imponía a la fuerza: en una sesión de 2.6 km
+  // salían 4×600, o sea 2.4 km rápidos, el 92% de la sesión, sin sitio para
+  // calentar. El mínimo existe para que la sesión sea una sesión; el techo,
+  // para que se pueda correr. Cuando chocan, manda el techo y se acorta el
+  // tramo, que es lo que haría cualquier entrenador: no quitar las series,
+  // hacerlas de 400 en vez de 600.
+  let elegida = null;
   for (const d of b.distancias) {
-    if (Math.round(metrosBloque / d) >= b.minimo) {
-      elegida = d;
-      break;
-    }
+    if (b.minimo * d > techo) continue;
+    elegida = d;
+    if (Math.round(metrosBloque / d) >= b.minimo) break;
   }
+  // Ni el tramo más corto cabe: la sesión es demasiado pequeña para ser una
+  // sesión de calidad. Lo dice en vez de inventar una.
+  if (elegida === null) return null;
+
   const veces = Math.min(b.maximo, Math.max(b.minimo, Math.round(metrosBloque / elegida)));
 
   return {

@@ -32,7 +32,7 @@ con el teléfono en silencio y sin señal dentro del gimnasio.
 ```bash
 npm install
 npm run dev        # servidor local
-npm test           # 546 tests
+npm test           # 553 tests
 npm run validar    # valida rutina.json
 npm run catalogo   # regenera el catálogo de sustituciones
 npm run imagenes   # rebaja las fotos de técnica a public/ejercicios
@@ -113,7 +113,7 @@ src/
   ui/                    render; nada de lógica de negocio aquí
 public/ejercicios/       199 fotos webp (3.2 MB), fuera del precaché
 scripts/validar-rutina.js
-tests/                   546 tests
+tests/                   553 tests
 ```
 
 ## Decisiones que vale la pena conocer
@@ -384,8 +384,16 @@ y el tiempo de calidad rinde más en tempo y ritmo objetivo—, pero sí
 repeticiones y zancadas.
 
 Cada sesión de calidad dice cuántos tramos y de cuánto: "9.4 km · 5×1000 m a
-4:20/km · 2 min de trote". El tramo se elige para que salgan al menos cuatro, y
-las repeticiones topan en ocho, porque pasadas esas lo que se acumula es daño.
+4:20/km · 2 min de trote". El tramo se elige para que salgan al menos cuatro y
+para que el bloque rápido no pase del 80% de la sesión —el resto es
+calentamiento y vuelta a la calma— y las repeticiones topan en ocho, porque
+pasadas esas lo que se acumula es daño.
+
+Cuando esas dos cosas chocan manda el tope: en una sesión de 2.6 km, el tramo
+baja a 400 m en vez de forzar cuatro de 600 y dejar el 92% de la sesión
+corriendo rápido. Y si ni el tramo más corto cabe —volúmenes de principiante,
+donde la sesión de calidad son 1.5 km— deja de ser una sesión de calidad y pasa
+a rodaje fácil con zancadas, que es el trabajo rápido que sí cabe ahí.
 
 ## Equilibrio de la rutina
 
