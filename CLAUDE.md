@@ -100,6 +100,25 @@ Ese contexto manda sobre cualquier otra consideración.
     ejercicios distintos, de ahí que el listón sea relativo y no un número fijo.
     Toda recomendación lleva su `porQue`: sin motivo, no se pone.
 
+25. **Las repeticiones van ANTES que las series en el plan de carrera.** Son
+    tramos cortos con recuperación completa: entrenan la zancada sin cansar el
+    sistema aeróbico. Las series, a ritmo de intervalo, son el trabajo duro y
+    entran en la fase específica. Invertirlo es meter impacto antes de tener
+    base, que a 110 kg es como se llega a la tendinitis.
+26. **Una descarga no estrena calidad.** Si la semana anterior era base,
+    `calidadDeFase()` devuelve lista vacía: subir la intensidad en la semana
+    que existe para bajarla no descarga nada.
+27. **El bloque rápido nunca pasa de `FRACCION_MAXIMA` de la sesión.** El resto
+    es calentamiento y vuelta a la calma. Cuando el mínimo de tramos y ese tope
+    chocan, manda el tope y se acorta el tramo; si ni el más corto cabe,
+    `degradarSinSitio()` convierte la sesión en rodaje con zancadas en vez de
+    anunciar unas series que no caben. Los tests barren de 3 a 7 días y de 0 a
+    70 km semanales: un barrido que empiece en volúmenes cómodos no ve esto.
+28. **Siempre queda un rodaje fácil además de la tirada larga.** `repartirSemana()`
+    topa la calidad en `dias - 2`. La lista de calidad propone; los días
+    disponibles mandan. Y como la lista se corta, ROTA por vuelta de fase: sin
+    eso el primero se lleva todas las semanas y el segundo no sale nunca.
+
 ## Al cambiar la rutina
 
 Los ajustes que Tadeo hace desde la app viven en `datos.ajustesRutina` como una

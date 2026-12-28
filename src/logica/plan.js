@@ -163,22 +163,75 @@ export const SESIONES = {
   largo: { nombre: "Tirada larga", ritmo: "facil", tipo: "z2" },
   tempo: { nombre: "Tempo", ritmo: "umbral", tipo: "tempo" },
   series: { nombre: "Series", ritmo: "intervalo", tipo: "series" },
+  // Repeticiones: tramos cortos con recuperación completa. No es la versión
+  // dura de las series, es otra cosa: las series van a ritmo de intervalo 3-5
+  // min y cansan el sistema aeróbico; estas van más rápido pero tan cortas que
+  // apenas acumulan fatiga, y lo que entrenan es la zancada y la economía.
+  // Por eso entran ANTES que las series en el plan, no después.
+  repeticiones: { nombre: "Repeticiones", ritmo: "repeticion", tipo: "series" },
   ritmoObjetivo: { nombre: "Ritmo objetivo", ritmo: "maraton", tipo: "tempo" }
 };
 
+/** Zancadas: 6 × 20 s progresivos al final de un rodaje fácil. */
+export const ZANCADAS = { veces: 6, segundos: 20 };
+
 /**
- * Qué sesiones de calidad lleva una semana según su fase.
+ * Qué sesiones de calidad lleva una semana según su fase y distancia.
  *
- * En base solo rodaje: construir volumen antes que intensidad es lo que
- * protege de la lesión. La calidad entra en construcción y sube en específico.
+ * En base no hay sesión de calidad —primero volumen, que es lo que protege de
+ * la lesión— pero los rodajes llevan zancadas: velocidad sin un día duro.
+ *
+ * Luego el orden importa y no es el intuitivo. Primero repeticiones, que son
+ * cortas y entrenan la zancada sin cansar; después series, que son el trabajo
+ * aeróbico duro. Meter series desde el principio es lo que rompe rodillas a
+ * los 110 kg.
+ *
+ * La media maratón no lleva series a propósito: se corre al umbral, no al
+ * máximo, y el tiempo de calidad rinde más en tempo y ritmo objetivo. Sus
+ * repeticiones y zancadas le dan la parte rápida sin robarle esa base.
+ *
+ * Cuando hay pocos días libres no caben todas las sesiones que la fase
+ * propone, así que la lista ROTA. Sin eso, el primero de la lista se lleva
+ * todas las semanas y el segundo no aparece nunca: con tres días libres, la
+ * media maratón se quedaba sin una sola sesión de repeticiones en todo el plan.
+ *
+ * La rotación va por la VUELTA de la fase —primera semana de construcción,
+ * segunda…— y no por el número de semana del plan. Con el número de semana,
+ * dos semanas de la misma fase que caen las dos en impar sacan lo mismo y la
+ * rotación no rota nada. En la vuelta 0 sale la sesión propia de la distancia,
+ * que es la que más veces debe aparecer.
+ *
+ * @param {string} fase
+ * @param {string} objetivo
+ * @param {string} [fasePrevia]  para no estrenar calidad en una descarga
+ * @param {number} [vuelta]  cuántas semanas de esta fase van antes de esta
  */
-export function calidadDeFase(fase, objetivo) {
+export function calidadDeFase(fase, objetivo, fasePrevia, vuelta = 0) {
   if (fase === "base") return [];
-  if (fase === "descarga") return ["tempo"];
   if (fase === "afinamiento") return ["ritmoObjetivo"];
-  if (fase === "construccion") return ["tempo"];
-  // específico: depende de la distancia
-  return objetivo === "5k" ? ["series", "tempo"] : ["tempo", "ritmoObjetivo"];
+
+  if (fase === "descarga") {
+    // Una descarga que ESTRENA la calidad del plan no descarga nada: sube la
+    // intensidad justo en la semana que existe para bajarla. Si todavía
+    // veníamos de base, se queda en rodaje.
+    return fasePrevia === "base" || fasePrevia === undefined ? [] : ["tempo"];
+  }
+
+  if (fase === "construccion") {
+    return rotar(objetivo === "21k" ? ["tempo", "repeticiones"] : ["repeticiones", "tempo"], vuelta);
+  }
+
+  // Específico: el trabajo propio de la distancia.
+  if (objetivo === "5k") return rotar(["series", "tempo"], vuelta);
+  if (objetivo === "10k") return rotar(["series", "tempo", "ritmoObjetivo"], vuelta);
+  return rotar(["tempo", "ritmoObjetivo"], vuelta);
+}
+
+/** Gira la lista para que, si se corta, no gane siempre el mismo. */
+function rotar(lista, vuelta) {
+  if (!vuelta || lista.length < 2) return lista;
+  const i = vuelta % lista.length;
+  return [...lista.slice(i), ...lista.slice(0, i)];
 }
 
 /* ---------- reparto ---------- */
@@ -200,7 +253,7 @@ export function ordenarDias(diasLibres) {
  * La tirada larga va al último día libre (normalmente fin de semana), la
  * calidad en los días más separados de ella, y el resto se llena con rodaje.
  */
-export function repartirSemana(diasLibres, calidad, kmSemana, largoMax) {
+export function repartirSemana(diasLibres, calidad, kmSemana, largoMax, zancadas = false) {
   const dias = ordenarDias(diasLibres);
   if (!dias.length) return [];
 
@@ -211,13 +264,41 @@ export function repartirSemana(diasLibres, calidad, kmSemana, largoMax) {
 
   // La calidad se coloca lo más lejos posible de la larga y entre sí.
   const disponibles = sesiones.slice(0, -1);
-  calidad.slice(0, disponibles.length).forEach((tipo, i) => {
+  // Siempre queda al menos un rodaje fácil además de la larga. Con tres días
+  // libres, llenar los dos que no son la larga con calidad deja la semana en
+  // tres sesiones exigentes seguidas, que a 110 kg es como se llega a la
+  // tendinitis. La lista de calidad propone; los días disponibles mandan.
+  const tope = Math.max(1, disponibles.length - 1);
+  calidad.slice(0, tope).forEach((tipo, i) => {
     const paso = Math.max(1, Math.floor(disponibles.length / (calidad.length + 1)));
     const pos = Math.min(disponibles.length - 1, i * (paso + 1));
     disponibles[pos].sesion = tipo;
   });
 
-  return repartirKm(sesiones, kmSemana, largoMax);
+  // Zancadas al final de un rodaje fácil: la forma barata de que la zancada no
+  // se oxide durante las semanas que son solo volumen.
+  if (zancadas) {
+    const facil = sesiones.find((x) => x.sesion === "facil");
+    if (facil) facil.zancadas = true;
+  }
+
+  return degradarSinSitio(repartirKm(sesiones, kmSemana, largoMax));
+}
+
+/**
+ * Una sesión de calidad que no da ni para el bloque más corto deja de serlo.
+ *
+ * Pasa con volúmenes de principiante: en un plan de 8 km semanales, la sesión
+ * de calidad son 2.6 km y ahí no caben unas series con su calentamiento.
+ * Llamarla "Series" y ponerle ritmo de intervalo sería mentir sobre lo que se
+ * va a correr. Se convierte en rodaje fácil CON zancadas, que es el trabajo
+ * rápido que sí cabe en esa distancia.
+ */
+export function degradarSinSitio(sesiones) {
+  return sesiones.map((s) => {
+    if (!BLOQUES[s.sesion] || estructura(s)) return s;
+    return { ...s, sesion: "facil", zancadas: true };
+  });
 }
 
 /**
@@ -305,9 +386,16 @@ export function generar(cfg) {
       )
     : null;
 
-  const listaSemanas = serieKm(semanas, cfg.objetivo, factorBase).map(({ n, fase, km }) => {
-    const calidad = calidadDeFase(fase, cfg.objetivo);
-    const sesiones = repartirSemana(dias, calidad, km, o.largoMax).map((s) => ({
+  const serie = serieKm(semanas, cfg.objetivo, factorBase);
+  const vueltas = {};
+  const listaSemanas = serie.map(({ n, fase, km }, i) => {
+    const vuelta = vueltas[fase] || 0;
+    vueltas[fase] = vuelta + 1;
+    const calidad = calidadDeFase(fase, cfg.objetivo, i > 0 ? serie[i - 1].fase : undefined, vuelta);
+    // Las zancadas acompañan mientras la semana no tenga ya trabajo rápido
+    // propio: sumarlas a una semana con series es trabajo de más.
+    const conZancadas = !calidad.includes("series") && !calidad.includes("repeticiones");
+    const sesiones = repartirSemana(dias, calidad, km, o.largoMax, conZancadas).map((s) => ({
       ...s,
       ...SESIONES[s.sesion],
       segPorKm: ritmos ? ritmos[SESIONES[s.sesion].ritmo] : null
@@ -387,7 +475,85 @@ export function resumenPlan(plan) {
 /** Texto corto de una sesión, para la lista. */
 export function describir(sesion) {
   const r = sesion.segPorKm ? ` a ${formatoRitmo(sesion.segPorKm)}/km` : "";
+  const e = estructura(sesion);
+  // El ritmo va pegado al tramo, no a la sesión: los 6 km incluyen
+  // calentamiento y vuelta a la calma, que no se corren a ese ritmo.
+  if (e) return `${sesion.km} km · ${e.texto}${r} · ${e.recuperacion}`;
+  if (sesion.zancadas) return `${sesion.km} km${r} + ${ZANCADAS.veces} zancadas de ${ZANCADAS.segundos} s`;
   return `${sesion.km} km${r}`;
+}
+
+/**
+ * Cómo se reparte una sesión de calidad: cuántas veces, de cuánto y con qué
+ * recuperación.
+ *
+ * "6 km a 4:20" no es una sesión de series, es un número. Lo que se necesita
+ * en la calle es "5×1000 con 2 min de trote", y eso sale del kilometraje que
+ * el plan ya asignó, no de una tabla aparte que se contradiga con él.
+ *
+ * La distancia del tramo se elige para que salgan al menos cuatro: tres
+ * repeticiones de mil no es una sesión de series, es un rodaje interrumpido.
+ */
+export const BLOQUES = {
+  series: {
+    fraccion: 0.55,
+    distancias: [1000, 800, 600, 400],
+    minimo: 4,
+    maximo: 6,
+    recuperacion: "2 min de trote"
+  },
+  repeticiones: {
+    fraccion: 0.35,
+    distancias: [400, 300, 200],
+    minimo: 6,
+    // Con 110 kg, cada tramo rápido es impacto. Pasadas ocho repeticiones lo
+    // que se acumula es daño, no economía de carrera.
+    maximo: 8,
+    recuperacion: "recuperación completa"
+  }
+};
+
+/**
+ * Tope del bloque rápido sobre el total de la sesión.
+ *
+ * El resto es calentamiento y vuelta a la calma. No es decoración: salir a
+ * hacer series en frío es la forma más rápida de romperse algo.
+ */
+export const FRACCION_MAXIMA = 0.8;
+
+export function estructura(sesion) {
+  const b = BLOQUES[sesion?.sesion];
+  if (!b || !sesion.km) return null;
+
+  const metrosBloque = sesion.km * b.fraccion * 1000;
+  const techo = sesion.km * FRACCION_MAXIMA * 1000;
+
+  // Se elige el tramo más largo que cumpla las DOS cosas: que salgan al menos
+  // los mínimos y que el bloque quepa bajo el techo. Antes el techo no entraba
+  // en la decisión y el mínimo se imponía a la fuerza: en una sesión de 2.6 km
+  // salían 4×600, o sea 2.4 km rápidos, el 92% de la sesión, sin sitio para
+  // calentar. El mínimo existe para que la sesión sea una sesión; el techo,
+  // para que se pueda correr. Cuando chocan, manda el techo y se acorta el
+  // tramo, que es lo que haría cualquier entrenador: no quitar las series,
+  // hacerlas de 400 en vez de 600.
+  let elegida = null;
+  for (const d of b.distancias) {
+    if (b.minimo * d > techo) continue;
+    elegida = d;
+    if (Math.round(metrosBloque / d) >= b.minimo) break;
+  }
+  // Ni el tramo más corto cabe: la sesión es demasiado pequeña para ser una
+  // sesión de calidad. Lo dice en vez de inventar una.
+  if (elegida === null) return null;
+
+  const veces = Math.min(b.maximo, Math.max(b.minimo, Math.round(metrosBloque / elegida)));
+
+  return {
+    veces,
+    metros: elegida,
+    recuperacion: b.recuperacion,
+    texto: `${veces}×${elegida} m`
+  };
 }
 
 /**
